@@ -1,4 +1,4 @@
-/* SMART SHOPPER AI - VERSIONE PULITA */
+/* SMART SHOPPER AI - VERSIONE 2.0 */
 
 const $ = id => document.getElementById(id);
 
@@ -18,25 +18,25 @@ const shopCatalog = [
   {name:"eBay Italia",country:"IT",sub:"Marketplace",url:"https://www.ebay.it/sch/i.html?_nkw="},
   {name:"Amazon Germania",country:"DE",sub:"Marketplace",url:"https://www.amazon.de/s?k="},
   {name:"AliExpress",country:"INT",sub:"Marketplace internazionale",url:"https://www.aliexpress.com/w/wholesale-"},
-  {name:"Mytheresa",country:"INT",sub:"Moda e marchi di lusso",url:"https://www.mytheresa.com/ch/en/"},
-  {name:"Farfetch",country:"INT",sub:"Moda e lusso internazionale",url:"https://www.farfetch.com/ch/"},
-  {name:"NET-A-PORTER",country:"INT",sub:"Moda e designer di lusso",url:"https://www.net-a-porter.com/en-ch/"},
-  {name:"Gucci",country:"INT",sub:"Moda e lusso italiano",url:"https://www.gucci.com/"},
-  {name:"Prada",country:"INT",sub:"Moda e accessori di lusso",url:"https://www.prada.com/"},
-  {name:"Louis Vuitton",country:"INT",sub:"Moda e pelletteria di lusso",url:"https://www.louisvuitton.com/"},
-  {name:"Dior",country:"INT",sub:"Alta moda e bellezza",url:"https://www.dior.com/"},
-  {name:"Chanel",country:"INT",sub:"Moda, profumi e accessori",url:"https://www.chanel.com/"},
-  {name:"Valentino",country:"INT",sub:"Alta moda italiana",url:"https://www.valentino.com/"},
-  {name:"Versace",country:"INT",sub:"Moda e lusso italiano",url:"https://www.versace.com/"}
+  {name:"Mytheresa",country:"INT",sub:"Moda e lusso",url:"https://www.mytheresa.com/ch/en/"},
+  {name:"Farfetch",country:"INT",sub:"Moda internazionale",url:"https://www.farfetch.com/ch/"},
+  {name:"NET-A-PORTER",country:"INT",sub:"Moda e designer",url:"https://www.net-a-porter.com/en-ch/"},
+  {name:"Gucci",country:"INT",sub:"Moda italiana",url:"https://www.gucci.com/"},
+  {name:"Prada",country:"INT",sub:"Moda italiana",url:"https://www.prada.com/"},
+  {name:"Louis Vuitton",country:"INT",sub:"Moda e pelletteria",url:"https://www.louisvuitton.com/"},
+  {name:"Dior",country:"INT",sub:"Moda e bellezza",url:"https://www.dior.com/"},
+  {name:"Chanel",country:"INT",sub:"Moda e profumi",url:"https://www.chanel.com/"},
+  {name:"Valentino",country:"INT",sub:"Alta moda",url:"https://www.valentino.com/"},
+  {name:"Versace",country:"INT",sub:"Moda italiana",url:"https://www.versace.com/"}
 ];
 
-const categoryNames = ["Tutti","Tecnologia","Casa","Bellezza","Cucina"];
+const categories = ["Tutti","Tecnologia","Casa","Bellezza","Cucina"];
 
 const icons = {
-  "Cucina":"🥣",
-  "Bellezza":"✨",
-  "Tecnologia":"💻",
-  "Casa":"🏠"
+  Cucina:"🥣",
+  Bellezza:"✨",
+  Tecnologia:"💻",
+  Casa:"🏠"
 };
 
 let products = [];
@@ -45,25 +45,19 @@ let favorites = JSON.parse(localStorage.getItem("ssa-favs") || "[]");
 let comparison = JSON.parse(localStorage.getItem("ssa-compare") || "[]");
 let loading = false;
 
-const market = () => $("market")?.value || "ch";
-
 const currencyCode = () =>
-  market() === "ch" ? "CHF" : "EUR";
+  $("market")?.value === "it" ? "EUR" : "CHF";
 
-const money = (value,currency=currencyCode()) =>
+const money = (value,currency="CHF") =>
   new Intl.NumberFormat(currency==="CHF"?"de-CH":"it-IT",{
     style:"currency",
-    currency,
-    maximumFractionDigits:2
+    currency
   }).format(Number(value)||0);
 
 function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g,ch=>({
-    "&":"&amp;",
-    "<":"&lt;",
-    ">":"&gt;",
-    '"':"&quot;",
-    "'":"&#39;"
+  return String(value??"").replace(/[&<>"']/g,ch=>({
+    "&":"&amp;","<":"&lt;",">":"&gt;",
+    '"':"&quot;","'":"&#39;"
   })[ch]);
 }
 
@@ -75,24 +69,27 @@ function normalizeProduct(p) {
     e:icons[p.category]||"🛍️",
     d:p.description||"",
     price:Number(p.price),
-    currency:p.currency||currencyCode(),
+    currency:p.currency||"CHF",
     url:p.product_url||"",
     retailer:p.retailer||"Negozio",
     source:p.source||"unknown"
   };
 }
 
-function productCard(p) {
-  const sample=p.source==="sample"||p.source==="demo";
+/* PRODOTTI */
 
-  return `<article class="card">
+function productCard(p) {
+  return `
+  <article class="card">
     <div class="photo">${p.e}</div>
     <div class="body">
       <div class="tiny">${escapeHtml(p.c)} · ${escapeHtml(p.retailer)}</div>
       <b>${escapeHtml(p.n)}</b>
       <p class="tiny">${escapeHtml(p.d)}</p>
       <div class="price">${money(p.price,p.currency)}</div>
-      <div class="tiny">${sample?"Prezzo dimostrativo":"Dato importato"}</div>
+      <div class="tiny">
+        ${p.source==="sample"?"Prezzo dimostrativo":"Dato importato"}
+      </div>
       <div class="row" style="margin-top:8px;flex-wrap:wrap">
         <button class="action" data-detail="${p.id}">Dettagli</button>
         <button class="action" data-compare="${p.id}">
@@ -106,115 +103,84 @@ function productCard(p) {
   </article>`;
 }
 
-/* CARICAMENTO PRODOTTI */
-
 async function loadProducts() {
   if(loading) return;
 
-  if(!$("products") || !$("count")) return;
-
   loading=true;
 
-  $("count").textContent="Caricamento catalogo…";
-  $("products").innerHTML=
-    '<div class="notice">Sto caricando i prodotti dal server.</div>';
+  $("count").textContent="Ricerca in corso...";
+  $("products").innerHTML='<div class="notice">Sto cercando i prodotti...</div>';
 
   const params=new URLSearchParams({
     currency:currencyCode()
   });
 
-  const q=$("query")?.value.trim() || "";
-  const budget=$("budget")?.value.trim() || "";
+  const q=$("query").value.trim();
+  const budget=$("budget").value.trim();
 
   if(q) params.set("q",q);
-  if(category!=="Tutti") params.set("category",category);
+
+  if(category!=="Tutti") {
+    params.set("category",category);
+  }
+
   if(budget && Number(budget)>0) {
     params.set("max_price",budget);
   }
 
   try {
-    const response=await fetch(
-      `/api/products?${params.toString()}`
-    );
+    const response=await fetch(`/api/products?${params}`);
 
     if(!response.ok) {
-      throw new Error(`Errore server (${response.status})`);
+      throw new Error("Errore durante la ricerca");
     }
 
     const data=await response.json();
 
     products=(data.products||[]).map(normalizeProduct);
 
-    renderProducts(data.disclaimer||"");
+    renderProducts(data.disclaimer);
     renderFavorites();
     renderCompare();
 
   } catch(error) {
-    products=[];
-
     $("products").innerHTML=
-      `<div class="notice">Catalogo non disponibile: ${escapeHtml(error.message)}</div>`;
-
-    $("count").textContent="Catalogo non disponibile.";
-
-  } finally {
-    loading=false;
+      `<div class="notice">${escapeHtml(error.message)}. Riprova.</div>`;
+    $("count").textContent="Ricerca non disponibile.";
   }
+
+  loading=false;
 }
 
-/* PRODOTTI */
-
 function renderProducts(disclaimer="") {
-  if(!$("products")) return;
-
   const list=[...products];
 
-  list.sort((a,b)=>
-    $("sort")?.value==="rating"
-      ?a.n.localeCompare(b.n)
-      :a.price-b.price
-  );
-
-  $("products").innerHTML=list.map(productCard).join("")||
-    '<div class="notice">Nessun prodotto trovato.</div>';
-
-  const samples=list.filter(
-    p=>p.source==="sample"||p.source==="demo"
-  ).length;
-
-  if($("count")) {
-    $("count").textContent=
-      `${list.length} prodotti dal server${samples?` · ${samples} prezzi dimostrativi`:""}.`;
-
-    if(disclaimer) $("count").title=disclaimer;
+  if($("sort").value==="price") {
+    list.sort((a,b)=>a.price-b.price);
   }
+
+  $("products").innerHTML=
+    list.map(productCard).join("")||
+    '<div class="notice">Nessun prodotto trovato. Prova un'altra ricerca.</div>';
+
+  $("count").textContent=
+    `${list.length} prodotti trovati. ${disclaimer||""}`;
 }
 
 /* PREFERITI */
 
 function renderFavorites() {
-  if(!$("saved-products")) return;
+  const list=products.filter(p=>favorites.includes(p.id));
 
-  const list=products.filter(
-    p=>favorites.includes(p.id)
-  );
+  $("saved-products").innerHTML=list.map(productCard).join("");
 
-  $("saved-products").innerHTML=
-    list.map(productCard).join("");
-
-  if($("saved-empty")) {
-    $("saved-empty").hidden=list.length>0;
-  }
+  $("saved-empty").hidden=list.length>0;
 }
 
 /* CONFRONTO */
 
 function renderCompare() {
-  if(!$("compare-list")) return;
-
-  const list=products.filter(
-    p=>comparison.includes(p.id)
-  );
+  const list=products.filter(p=>comparison.includes(p.id));
 
   $("compare-list").innerHTML=list.map(p=>`
     <div class="panel">
@@ -223,44 +189,36 @@ function renderCompare() {
         <div style="flex:1">
           <b>${escapeHtml(p.n)}</b>
           <div class="price">${money(p.price,p.currency)}</div>
-          <div class="tiny">${escapeHtml(p.retailer)} · ${escapeHtml(p.d)}</div>
+          <div class="tiny">${escapeHtml(p.retailer)}</div>
         </div>
         <button data-remove-compare="${p.id}">Rimuovi</button>
       </div>
     </div>
   `).join("");
 
-  if($("compare-empty")) {
-    $("compare-empty").hidden=list.length>0;
-  }
+  $("compare-empty").hidden=list.length>0;
 }
 
 /* NEGOZI */
 
 function renderShops() {
-  if(!$("shop-links")) return;
-
-  const q=$("shop-query")?.value.trim() || "";
-  const choice=$("shop-market")?.value || "all";
+  const q=$("shop-query").value.trim();
+  const choice=$("shop-market").value;
 
   const list=shopCatalog.filter(s=>
-    choice==="all" ||
-    s.country===choice.toUpperCase() ||
-    s.country==="INT"
+    s.country===choice.toUpperCase() || s.country==="INT"
   );
 
   $("shop-links").innerHTML=list.map(s=>{
-    const href=s.url.includes("?") && q
-      ?s.url+encodeURIComponent(q)
-      :s.url;
+    const href=s.url+encodeURIComponent(q);
 
     return `
       <a class="shop"
          target="_blank"
          rel="noopener noreferrer"
-         href="${href}">
+         href="${escapeHtml(href)}">
         <b>${escapeHtml(s.name)} ↗</b>
-        <span class="tiny" style="color:#fff">
+        <span class="tiny" style="color:white">
           ${escapeHtml(s.sub)}
         </span>
       </a>
@@ -268,105 +226,120 @@ function renderShops() {
   }).join("");
 }
 
-/* DETTAGLI PRODOTTO */
+/* DETTAGLI */
 
 function renderDetail(id) {
   const p=products.find(x=>x.id===id);
-
   if(!p) return;
 
-  if(!$("modal") || !$("modal-title") || !$("modal-content")) return;
-
   $("modal-title").textContent=p.n;
-
-  const link=p.url
-    ?`<p><a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer">Apri il negozio ↗</a></p>`
-    :"";
 
   $("modal-content").innerHTML=`
     <div style="font-size:48px;text-align:center;padding:18px">${p.e}</div>
     <p>${escapeHtml(p.d)}</p>
     <div class="price">${money(p.price,p.currency)}</div>
-    <p class="muted">
-      ${p.source==="sample"
-        ?"Prezzo dimostrativo, non verificato in tempo reale."
-        :"Dato importato: verifica prezzo e disponibilità."}
-    </p>
-    ${link}
-    <button class="primary" id="modal-compare">
-      Aggiungi al confronto
-    </button>
+    <p class="muted">Verifica sempre il prezzo direttamente nel negozio.</p>
+    ${p.url?`<p><a href="${escapeHtml(p.url)}" target="_blank" rel="noopener">Apri negozio ↗</a></p>`:""}
+    <button class="primary" id="modal-compare">Aggiungi al confronto</button>
   `;
 
   $("modal").classList.add("open");
 
   $("modal-compare").onclick=()=>{
-    if(!comparison.includes(id)) {
-      comparison.push(id);
-    }
+    if(!comparison.includes(id)) comparison.push(id);
 
-    localStorage.setItem(
-      "ssa-compare",
-      JSON.stringify(comparison)
-    );
+    localStorage.setItem("ssa-compare",JSON.stringify(comparison));
 
     renderCompare();
+    renderProducts();
 
     $("modal").classList.remove("open");
   };
 }
 
-/* AGGIORNAMENTO */
+/* ASSISTENTE AI */
 
-function updateAll() {
-  renderShops();
-  loadProducts();
+async function askAssistant() {
+  const prompt=$("assistant-query").value.trim();
+
+  if(!prompt) {
+    $("assistant-answer").textContent="Scrivi cosa vuoi acquistare.";
+    return;
+  }
+
+  $("assistant-answer").textContent="✦ Smart Shopper AI sta elaborando...";
+
+  try {
+    const response=await fetch("/api/assistant",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({prompt})
+    });
+
+    const data=await response.json();
+
+    if(!response.ok) {
+      throw new Error(data.error||"Errore AI");
+    }
+
+    $("assistant-answer").textContent=data.answer;
+
+  } catch(error) {
+    $("assistant-answer").textContent=
+      "Assistente momentaneamente non disponibile: "+error.message;
+  }
 }
 
-/* AVVIO APP */
+/* EVENTI */
 
 function initSmartShopper() {
 
-  /* Ricerca prodotti */
+  $("search").addEventListener("click",loadProducts);
 
-  $("query")?.addEventListener("keydown",e=>{
+  $("query").addEventListener("keydown",e=>{
     if(e.key==="Enter") loadProducts();
   });
 
-  $("budget")?.addEventListener("keydown",e=>{
-    if(e.key==="Enter") loadProducts();
+  $("budget").addEventListener("change",loadProducts);
+
+  $("market").addEventListener("change",loadProducts);
+
+  $("sort").addEventListener("change",()=>renderProducts());
+
+  $("assistant-go").addEventListener("click",askAssistant);
+
+  $("assistant-query").addEventListener("keydown",e=>{
+    if(e.key==="Enter") askAssistant();
   });
 
-  $("market")?.addEventListener("change",loadProducts);
-  $("sort")?.addEventListener("change",()=>renderProducts());
+  $("shop-search").addEventListener("click",renderShops);
 
-  /* Categorie */
+  $("shop-market").addEventListener("change",renderShops);
 
-  const categories=$("categories");
+  $("categories").innerHTML=categories.map(name=>`
+    <button class="chip ${name==="Tutti"?"active":""}"
+      data-category="${name}">
+      ${name}
+    </button>
+  `).join("");
 
-  if(categories) {
-    categories.innerHTML=categoryNames.map(name=>`
-      <button class="action" data-category="${escapeHtml(name)}">
-        ${escapeHtml(name)}
-      </button>
-    `).join("");
+  $("categories").addEventListener("click",e=>{
+    const btn=e.target.closest("[data-category]");
+    if(!btn) return;
 
-    categories.addEventListener("click",e=>{
-      const btn=e.target.closest("[data-category]");
+    category=btn.dataset.category;
 
-      if(!btn) return;
+    document.querySelectorAll("[data-category]").forEach(b=>
+      b.classList.toggle("active",b===btn)
+    );
 
-      category=btn.dataset.category;
-      loadProducts();
-    });
-  }
-
-  /* Preferiti e confronti */
+    loadProducts();
+  });
 
   document.addEventListener("click",e=>{
 
     const fav=e.target.closest("[data-fav]");
-    const compare=e.target.closest("[data-compare]");
+    const comp=e.target.closest("[data-compare]");
     const detail=e.target.closest("[data-detail]");
     const remove=e.target.closest("[data-remove-compare]");
 
@@ -377,102 +350,80 @@ function initSmartShopper() {
         ?favorites.filter(x=>x!==id)
         :[...favorites,id];
 
-      localStorage.setItem(
-        "ssa-favs",
-        JSON.stringify(favorites)
-      );
+      localStorage.setItem("ssa-favs",JSON.stringify(favorites));
 
       renderProducts();
       renderFavorites();
     }
 
-    if(compare) {
-      e.preventDefault();
-
-      const id=Number(compare.dataset.compare);
+    if(comp) {
+      const id=Number(comp.dataset.compare);
 
       comparison=comparison.includes(id)
         ?comparison.filter(x=>x!==id)
         :[...comparison,id];
 
-      localStorage.setItem(
-        "ssa-compare",
-        JSON.stringify(comparison)
-      );
+      localStorage.setItem("ssa-compare",JSON.stringify(comparison));
 
-      compare.textContent=
-        comparison.includes(id)
-          ?"✓ Confronto"
-          :"⇄ Confronta";
-
+      renderProducts();
       renderCompare();
     }
 
-    if(detail) {
-      renderDetail(Number(detail.dataset.detail));
-    }
+    if(detail) renderDetail(Number(detail.dataset.detail));
 
     if(remove) {
       comparison=comparison.filter(
         x=>x!==Number(remove.dataset.removeCompare)
       );
 
-      localStorage.setItem(
-        "ssa-compare",
-        JSON.stringify(comparison)
-      );
+      localStorage.setItem("ssa-compare",JSON.stringify(comparison));
 
       renderCompare();
       renderProducts();
     }
   });
 
-  /* Ricerca negozi */
+  $("close-modal").addEventListener("click",()=>
+    $("modal").classList.remove("open")
+  );
 
-  $("shop-query")?.addEventListener("input",renderShops);
-  $("shop-market")?.addEventListener("change",renderShops);
-
-  /* NAVIGAZIONE */
-
-  document.querySelectorAll("[data-page]").forEach(btn=>{
-
-    btn.addEventListener("click",()=>{
-
-      const target=btn.dataset.page;
-
-      document.querySelectorAll(".page").forEach(p=>{
-        p.classList.remove("active");
-      });
-
-      const page=$(target);
-
-      if(page) {
-        page.classList.add("active");
-      }
-
-      document.querySelectorAll("[data-page]").forEach(b=>{
-        b.classList.remove("active");
-      });
-
-      btn.classList.add("active");
-
-      if(target==="shops" || target==="negozi") {
-        renderShops();
-      }
-    });
-  });
-
-  /* Chiusura finestra dettagli */
-
-  $("modal")?.addEventListener("click",e=>{
+  $("modal").addEventListener("click",e=>{
     if(e.target===$("modal")) {
       $("modal").classList.remove("open");
     }
   });
 
-  /* Avvio */
+  document.querySelectorAll("[data-page]").forEach(btn=>{
+    btn.addEventListener("click",()=>{
+      const target=btn.dataset.page;
 
-  updateAll();
+      document.querySelectorAll(".page").forEach(p=>
+        p.classList.remove("active")
+      );
+
+      $(target)?.classList.add("active");
+
+      document.querySelectorAll("[data-page]").forEach(b=>
+        b.classList.toggle("active",b===btn)
+      );
+
+      if(target==="favorites") renderFavorites();
+      if(target==="compare") renderCompare();
+      if(target==="shops") renderShops();
+    });
+  });
+
+  $("shop-query").addEventListener("keydown",e=>{
+    if(e.key==="Enter") renderShops();
+  });
+
+  $("pref-market").addEventListener("change",()=>{
+    $("market").value=$("pref-market").value;
+    loadProducts();
+  });
+
+  renderShops();
+  loadProducts();
 }
 
 if(document.readyState==="loading") {
